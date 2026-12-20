@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Digital Market</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        :root {
+            --bg: #121417;
+            --card: #1b1f24;
+            --card-hover: #242930;
+            --accent: #22c55e;
+            --accent-blue: #3b82f6;
+            --text: #f3f4f6;
+            --muted: #9ca3af;
+            --border: #2d333b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding: 12px; padding-bottom: 30px; }
+        
+        /* Шапка */
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+        .logo { font-size: 20px; font-weight: 800; letter-spacing: 0.5px; }
+        .logo span { color: var(--accent); }
+        .user-badge { font-size: 12px; background: var(--card); padding: 5px 10px; border-radius: 20px; border: 1px solid var(--border); color: var(--muted); }
+
+        /* Поиск */
+        .search-box { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; color: var(--text); font-size: 14px; margin-bottom: 12px; outline: none; }
+        .search-box:focus { border-color: var(--accent); }
+
+        /* Вкладки разделов */
+        .tabs { display: flex; gap: 8px; margin-bottom: 16px; overflow-x: auto; }
+        .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: 0.2s; }
+        .tab.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+        /* Сетка товаров */
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; }
+        .card-banner { height: 75px; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: bold; position: relative; }
+        .bg-game { background: linear-gradient(135deg, #1e293b, #0f172a); }
+        .bg-app { background: linear-gradient(135deg, #14532d, #052e16); }
+        .tag { position: absolute; top: 6px; left: 6px; font-size: 10px; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,0.65); color: #fff; font-weight: 600; }
+        
+        .card-body { padding: 10px; flex-grow: 1; display: flex; flex-direction: column; justify-content: space-between; }
+        .title { font-size: 13px; font-weight: 600; line-height: 1.3; margin-bottom: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .seller { font-size: 11px; color: var(--muted); margin-bottom: 10px; display: flex; align-items: center; gap: 4px; }
+        .dot { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; display: inline-block; }
+        
+        .buy-btn { width: 100%; background: var(--accent-blue); color: #fff; border: none; padding: 8px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
+        .buy-btn:active { opacity: 0.8; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="logo">MARKET<span>HUB</span></div>
+        <div class="user-badge" id="username">Гость</div>
+    </div>
+
+    <input type="text" class="search-box" id="searchInput" placeholder="Поиск по играм и приложениям..." oninput="renderProducts()">
+
+    <div class="tabs">
+        <button class="tab active" onclick="setCategory('all', this)">🔥 Все</button>
+        <button class="tab" onclick="setCategory('games', this)">🎮 Игры</button>
+        <button class="tab" onclick="setCategory('apps', this)">📱 Приложения</button>
+    </div>
+
+    <div class="grid" id="productGrid"></div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand(); // Раскрыть на весь экран
+
+        // Подставляем имя пользователя из Telegram
+        if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            document.getElementById('username').innerText = '@' + (tg.initDataUnsafe.user.username || tg.initDataUnsafe.user.first_name);
+        }
+
+        // Тестовая база товаров (можешь менять прямо здесь)
+        const products = [
+            { id: 1, category: 'games', tag: 'Standoff 2', icon: '🔫', title: '1000 Голды | Моментальная выдача', price: '18 BYN / 550 ₽', seller: 'ProSeller' },
+            { id: 2, category: 'apps', tag: 'Telegram', icon: '⭐', title: 'Telegram Stars 500 шт (Без входа)', price: '28 BYN / 850 ₽', seller: 'AutoBot' },
+            { id: 3, category: 'games', tag: 'PUBG Mobile', icon: '🪖', title: '660 UC по ID за 1 минуту', price: '32 BYN / 980 ₽', seller: 'FastGame' },
+            { id: 4, category: 'apps', tag: 'Spotify', icon: '🎧', title: 'Spotify Premium Индивидуальный 1 мес', price: '12 BYN / 350 ₽', seller: 'MusicStore' },
+            { id: 5, category: 'games', tag: 'Oxide', icon: '🏝️', title: 'Стартовый набор ресурсов + чертежи', price: '10 BYN / 300 ₽', seller: 'Survivor' },
+            { id: 6, category: 'apps', tag: 'ChatGPT', icon: '🤖', title: 'Подписка Plus на личный аккаунт', price: '65 BYN / 1990 ₽', seller: 'AI_Shop' }
+        ];
+
+        let currentCategory = 'all';
+
+        function setCategory(cat, btn) {
+            currentCategory = cat;
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            btn.classList.add('active');
+            renderProducts();
+        }
+
+        function renderProducts() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const grid = document.getElementById('productGrid');
+            grid.innerHTML = '';
+
+            const filtered = products.filter(p => {
+                const matchCat = currentCategory === 'all' || p.category === currentCategory;
+                const matchText = p.title.toLowerCase().includes(query) || p.tag.toLowerCase().includes(query);
+                return matchCat && matchText;
+            });
+
+            filtered.forEach(item => {
+                const bgClass = item.category === 'games' ? 'bg-game' : 'bg-app';
+                grid.innerHTML += `
+                    <div class="card">
+                        <div class="card-banner ${bgClass}">
+                            <span class="tag">${item.tag}</span>
+                            ${item.icon}
+                        </div>
+                        <div class="card-body">
+                            <div>
+                                <div class="title">${item.title}</div>
+                                <div class="seller"><span class="dot"></span>${item.seller}</div>
+                            </div>
+                            <button class="buy-btn" onclick="buyItem(${item.id})">${item.price}</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function buyItem(id) {
+            const product = products.find(p => p.id === id);
+            // Отправляем данные о покупке обратно в Telegram-бота
+            tg.sendData(JSON.stringify(product));
+        }
+
+        renderProducts();
+    </script>
+</body>
+</html>
